@@ -14,6 +14,7 @@ import { record as recordHistory, clear as clearHistory } from "./security/histo
 import { getSecurityStatistics } from "./security/statistics.js";
 import { querySecurityHistory } from "./security/historyQuery.js";
 import { exportSecurityHistory } from "./security/export.js";
+import { API_ENDPOINTS, REQUEST_TIMEOUT_MS } from "../shared/apiConfig.js";
 
 interface DetectionReason {
   rule: string;
@@ -57,10 +58,7 @@ interface TabScanState {
   lastUpdated: number;
 }
 
-const BACKEND_API_URL = "http://localhost:8000/api/v1/analyze";
-const BACKEND_FILE_API_URL = "http://localhost:8000/api/v1/analyze-file";
-const BACKEND_MESSAGE_API_URL = "http://localhost:8000/api/v1/analyze-message";
-const REQUEST_TIMEOUT_MS = 5000;
+// API endpoints and timeout are centralized in ../shared/apiConfig.ts
 
 /**
  * Storage accessor helper that prefers chrome.storage.session
@@ -130,7 +128,7 @@ async function requestBackendAnalysis(url: string): Promise<AnalysisRecord> {
   const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
-    const response = await fetch(BACKEND_API_URL, {
+    const response = await fetch(API_ENDPOINTS.analyzeUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -142,6 +140,20 @@ async function requestBackendAnalysis(url: string): Promise<AnalysisRecord> {
     clearTimeout(timeoutId);
 
     if (!response.ok) {
+      if (response.status === 429) {
+        return {
+          url,
+          status: "ANALYSIS_UNAVAILABLE",
+          risk_score: null,
+          reasons: [
+            {
+              rule: "RATE_LIMITED",
+              message: "Rate limit exceeded on the security analysis service. Please try again shortly.",
+            },
+          ],
+          timestamp: Date.now(),
+        };
+      }
       return {
         url,
         status: "ANALYSIS_UNAVAILABLE",
@@ -303,7 +315,7 @@ async function requestFileAnalysis(filename: string): Promise<FileAnalysisRecord
   const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
-    const response = await fetch(BACKEND_FILE_API_URL, {
+    const response = await fetch(API_ENDPOINTS.analyzeFile, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -458,7 +470,7 @@ async function requestMessageAnalysis(message: string): Promise<MessageAnalysisR
   const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
-    const response = await fetch(BACKEND_MESSAGE_API_URL, {
+    const response = await fetch(API_ENDPOINTS.analyzeMessage, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

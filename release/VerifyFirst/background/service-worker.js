@@ -13,10 +13,8 @@ import { record as recordHistory, clear as clearHistory } from "./security/histo
 import { getSecurityStatistics } from "./security/statistics.js";
 import { querySecurityHistory } from "./security/historyQuery.js";
 import { exportSecurityHistory } from "./security/export.js";
-const BACKEND_API_URL = "http://localhost:8000/api/v1/analyze";
-const BACKEND_FILE_API_URL = "http://localhost:8000/api/v1/analyze-file";
-const BACKEND_MESSAGE_API_URL = "http://localhost:8000/api/v1/analyze-message";
-const REQUEST_TIMEOUT_MS = 5000;
+import { API_ENDPOINTS, REQUEST_TIMEOUT_MS } from "../shared/apiConfig.js";
+// API endpoints and timeout are centralized in ../shared/apiConfig.ts
 /**
  * Storage accessor helper that prefers chrome.storage.session
  * with fallback to chrome.storage.local.
@@ -80,7 +78,7 @@ async function requestBackendAnalysis(url) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
-        const response = await fetch(BACKEND_API_URL, {
+        const response = await fetch(API_ENDPOINTS.analyzeUrl, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
@@ -90,6 +88,20 @@ async function requestBackendAnalysis(url) {
         });
         clearTimeout(timeoutId);
         if (!response.ok) {
+            if (response.status === 429) {
+                return {
+                    url,
+                    status: "ANALYSIS_UNAVAILABLE",
+                    risk_score: null,
+                    reasons: [
+                        {
+                            rule: "RATE_LIMITED",
+                            message: "Rate limit exceeded on the security analysis service. Please try again shortly.",
+                        },
+                    ],
+                    timestamp: Date.now(),
+                };
+            }
             return {
                 url,
                 status: "ANALYSIS_UNAVAILABLE",
@@ -194,6 +206,7 @@ async function handleAnalyzeUrl(tabId, url) {
             try {
                 const secEvent = createSecurityEvent(record, trimmed);
                 if (secEvent) {
+                    secEvent._dedupIdentity = `url|${trimmed}|${record.status}|${capturedGeneration}`;
                     record.eventId = secEvent.id;
                     // Fire and forget, don't block protection flow
                     recordHistory(secEvent).catch(e => console.error("[VerifyFirst] Deferred history error:", e));
@@ -232,7 +245,7 @@ async function requestFileAnalysis(filename) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
-        const response = await fetch(BACKEND_FILE_API_URL, {
+        const response = await fetch(API_ENDPOINTS.analyzeFile, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
@@ -335,6 +348,7 @@ async function handleAnalyzeFile(tabId, filename) {
             try {
                 const secEvent = createFileSecurityEvent(record, trimmed);
                 if (secEvent) {
+                    secEvent._dedupIdentity = `file|${trimmed}|${record.status}|${capturedGeneration}`;
                     record.eventId = secEvent.id;
                     recordHistory(secEvent).catch(e => console.error("[VerifyFirst] Deferred file history error:", e));
                 }
@@ -365,7 +379,7 @@ async function requestMessageAnalysis(message) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
-        const response = await fetch(BACKEND_MESSAGE_API_URL, {
+        const response = await fetch(API_ENDPOINTS.analyzeMessage, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
@@ -466,6 +480,7 @@ async function handleAnalyzeMessage(tabId, message) {
             try {
                 const secEvent = createMessageSecurityEvent(record, trimmed);
                 if (secEvent) {
+                    secEvent._dedupIdentity = `message|${fingerprint}|${record.status}|${capturedGeneration}`;
                     record.eventId = secEvent.id;
                     recordHistory(secEvent).catch(e => console.error("[VerifyFirst] Deferred message history error:", e));
                 }

@@ -22,7 +22,8 @@
   ],
   "host_permissions": [
     "https://web.whatsapp.com/*",
-    "http://localhost:8000/*"
+    "https://verifyfirst-api.vercel.app/*",
+    "http://127.0.0.1:8001/*"
   ],
   "content_scripts": [
     {
