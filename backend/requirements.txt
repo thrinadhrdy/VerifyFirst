@@ -1,0 +1,7 @@
+# VerifyFirst backend production runtime dependencies (Vercel Root Directory: backend)
+# Transitive dependencies (e.g. starlette, pydantic-core, anyio, httpcore, limits)
+# are resolved automatically by pip. Development/test tools remain in root requirements.txt.
+fastapi>=0.110.0,<1.0.0
+pydantic>=2.7.0,<3.0.0
+httpx>=0.27.0,<1.0.0
+slowapi>=0.1.9,<1.0.0

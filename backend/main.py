@@ -1,13 +1,35 @@
 """VerifyFirst Backend — Phase 0 Foundation"""
 
 import os
+import sys
 import time
+import types
 import logging
+import importlib.machinery
+from pathlib import Path
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+
+# Support `backend.*` imports both when run from the repository root
+# (e.g. `uvicorn backend.main:app`, pytest) and when `backend/` itself is the
+# deployment root (e.g. Vercel Root Directory = `backend`, mounted at /var/task/main.py).
+if "backend" not in sys.modules:
+    try:
+        import backend  # noqa: F401
+    except ModuleNotFoundError:
+        _backend_pkg = types.ModuleType("backend")
+        _backend_path = str(Path(__file__).resolve().parent)
+        _backend_pkg.__path__ = [_backend_path]
+        _backend_pkg.__spec__ = importlib.machinery.ModuleSpec(
+            "backend", loader=None, is_package=True
+        )
+        _backend_pkg.__spec__.submodule_search_locations = [_backend_path]
+        sys.modules["backend"] = _backend_pkg
+
 from backend.api.analyze import router as analyze_router
-from contextlib import asynccontextmanager
 
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
